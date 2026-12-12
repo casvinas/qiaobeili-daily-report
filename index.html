@@ -123,6 +123,11 @@
     grid-template-columns: repeat(5, 1fr);
     gap: 8px;
   }
+  .grid-6 {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 8px;
+  }
   .field label {
     display: block;
     font-size: 11px;
@@ -274,6 +279,7 @@
   }
   .seg.track { background: #0F6E56; }
   .seg.none { background: #F09595; }
+  .seg.unknown { background: #534AB7; }
   .seg.draft { background: #EF9F27; }
   .seg.cancel { background: #5F5E5A; }
   .day-meta { font-size: 11px; color: #5F5E5A; text-align: right; line-height: 1.45; }
@@ -303,6 +309,17 @@
   .day-meta .tag-none {
     display: inline-block;
     background: #F09595;
+    color: #fff;
+    border-radius: 4px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 600;
+    margin-left: 4px;
+    vertical-align: 1px;
+  }
+  .day-meta .tag-unknown {
+    display: inline-block;
+    background: #534AB7;
     color: #fff;
     border-radius: 4px;
     padding: 0 5px;
@@ -668,6 +685,7 @@
     .donut-wrap { flex-direction: column; }
     .rent-grid { grid-template-columns: 1fr; }
     .grid-2, .grid-3, .grid-5 { grid-template-columns: 1fr 1fr; }
+    .grid-6 { grid-template-columns: 1fr 1fr; }
     .waterfall { height: 100px; }
   }
 </style>
@@ -744,7 +762,7 @@
       </div>
       <div id="fDays"></div>
       <button class="btn btn-gray" type="button" id="btnAddDay" style="font-size:12px;padding:6px 12px">＋ 添加一天</button>
-      <div class="err" id="errDays">每天：有轨迹 + 未轨迹 + 草稿 + 取消 = 运单总数，请核对。</div>
+      <div class="err" id="errDays">每天：有轨迹 + 未轨迹 + 未知 + 草稿 + 取消 = 运单总数，请核对。</div>
     </div>
 
     <!-- 2 费用情况 -->
@@ -778,7 +796,7 @@
         <textarea id="fPaste" style="min-height:120px;font-family:Consolas,'Courier New',monospace;font-size:12px"
 placeholder="日期: 2026-12-12
 运单:
-12.12 总数=60 有轨迹=5 未轨迹=52 草稿=3 取消=0
+12.12 总数=60 有轨迹=5 未轨迹=40 未知=12 草稿=2 取消=1
 出库扣费:
 12.11 200
 12.12 180
@@ -808,6 +826,7 @@ placeholder="日期: 2026-12-12
       <div class="legend">
         <span><i class="dot" style="background:#0F6E56"></i><span id="lgTrack">有轨迹</span></span>
         <span><i class="dot" style="background:#F09595"></i><span id="lgNone">未轨迹</span></span>
+        <span><i class="dot" style="background:#534AB7"></i><span id="lgUnknown">未知</span></span>
         <span><i class="dot" style="background:#EF9F27"></i><span id="lgDraft">草稿待提交</span></span>
         <span><i class="dot" style="background:#5F5E5A"></i><span id="lgCancel">已取消</span></span>
       </div>
@@ -970,9 +989,10 @@ placeholder="日期: 2026-12-12
       total: a.total + (+d.total || 0),
       tracked: a.tracked + (+d.tracked || 0),
       untracked: a.untracked + (+d.untracked || 0),
+      unknown: a.unknown + (+d.unknown || 0),
       draft: a.draft + (+d.draft || 0),
       canceled: a.canceled + (+d.canceled || 0)
-    }), { total: 0, tracked: 0, untracked: 0, draft: 0, canceled: 0 });
+    }), { total: 0, tracked: 0, untracked: 0, unknown: 0, draft: 0, canceled: 0 });
   }
   function sumAmt(list) {
     return (list || []).reduce((s, x) => s + (+x.amount || 0), 0);
@@ -1050,6 +1070,7 @@ placeholder="日期: 2026-12-12
       total: day ? day.total : s.total,
       tracked: day ? day.tracked : s.tracked,
       untracked: day ? day.untracked : s.untracked,
+      unknown: day ? (day.unknown || 0) : s.unknown,
       draft: day ? day.draft : s.draft,
       canceled: day ? day.canceled : s.canceled,
       spent: spentOf(cur.fees)
@@ -1064,7 +1085,7 @@ placeholder="日期: 2026-12-12
       <div class="day-editor" data-idx="${idx}">
         <button type="button" class="del" data-del-day="${idx}">删除</button>
         <div class="day-title">第 ${idx + 1} 天</div>
-        <div class="grid-5">
+        <div class="grid-6">
           <div class="field"><label>日期 *</label>
             <input type="text" data-k="date" value="${d.date || ""}" placeholder="11.24"></div>
           <div class="field"><label>运单总数 *</label>
@@ -1073,6 +1094,8 @@ placeholder="日期: 2026-12-12
             <input type="number" data-k="tracked" min="0" value="${d.tracked ?? 0}"></div>
           <div class="field"><label>未轨迹</label>
             <input type="number" data-k="untracked" min="0" value="${d.untracked ?? 0}"></div>
+          <div class="field"><label>未知(美客多)</label>
+            <input type="number" data-k="unknown" min="0" value="${d.unknown ?? 0}"></div>
           <div class="field"><label>草稿 / 取消</label>
             <div style="display:flex;gap:4px">
               <input type="number" data-k="draft" min="0" value="${d.draft ?? 0}" title="草稿" style="width:50%">
@@ -1103,6 +1126,7 @@ placeholder="日期: 2026-12-12
         total: +g("total") || 0,
         tracked: +g("tracked") || 0,
         untracked: +g("untracked") || 0,
+        unknown: +g("unknown") || 0,
         draft: +g("draft") || 0,
         canceled: +g("canceled") || 0
       };
@@ -1166,7 +1190,7 @@ placeholder="日期: 2026-12-12
       ? ("编辑 / 覆盖 " + forDate + " 数据")
       : "录入今日数据";
     $("fDate").value = cur.reportDate || new Date().toISOString().slice(0, 10);
-    renderDayEditors(cur.days.length ? cur.days : [{ date: shortDate($("fDate").value), total: "", tracked: 0, untracked: 0, draft: 0, canceled: 0 }]);
+    renderDayEditors(cur.days.length ? cur.days : [{ date: shortDate($("fDate").value), total: "", tracked: 0, untracked: 0, unknown: 0, draft: 0, canceled: 0 }]);
     const fees = cur.fees || {};
     $("fCurrency").value = fees.currency || "MXN";
     renderDeductions(fees.deductions || []);
@@ -1207,11 +1231,11 @@ placeholder="日期: 2026-12-12
           // also support Chinese keys mapping
           const map = {
             总数: "total", 运单: "total", 有轨迹: "tracked", 未轨迹: "untracked",
-            草稿: "draft", 取消: "canceled"
+            未知: "unknown", 草稿: "draft", 取消: "canceled"
           };
           // re-parse with map
           const kv2 = {};
-          const re = /(总数|运单总数|有轨迹|未轨迹|草稿|取消|total|tracked|untracked|draft|canceled)\s*[=＝:：]\s*(\d+)/g;
+          const re = /(总数|运单总数|有轨迹|未轨迹|未知|草稿|取消|total|tracked|untracked|unknown|draft|canceled)\s*[=＝:：]\s*(\d+)/g;
           let mm;
           while ((mm = re.exec(m[2])) !== null) {
             const key = map[mm[1]] || mm[1];
@@ -1222,6 +1246,7 @@ placeholder="日期: 2026-12-12
             total: kv2.total ?? 0,
             tracked: kv2.tracked ?? 0,
             untracked: kv2.untracked ?? 0,
+            unknown: kv2.unknown ?? 0,
             draft: kv2.draft ?? 0,
             canceled: kv2.canceled ?? 0
           });
@@ -1279,12 +1304,14 @@ placeholder="日期: 2026-12-12
       const segs = [];
       if (d.tracked > 0) segs.push(`<div class="seg track" style="width:${pct(d.tracked)}">${d.tracked} 有轨迹</div>`);
       if (d.untracked > 0) segs.push(`<div class="seg none" style="width:${pct(d.untracked)}">${d.untracked >= 8 ? d.untracked + " 未轨迹" : ""}</div>`);
+      if (d.unknown > 0) segs.push(`<div class="seg unknown" style="width:${pct(d.unknown)}" title="${d.unknown} 未知（美客多）">${d.unknown >= 8 ? d.unknown + " 未知" : ""}</div>`);
       if (d.draft > 0) segs.push(`<div class="seg draft" style="width:${pct(d.draft)}" title="${d.draft} 草稿">${d.draft >= 8 ? d.draft + " 草稿" : ""}</div>`);
       if (d.canceled > 0) segs.push(`<div class="seg cancel" style="width:${pct(d.canceled)};min-width:14px" title="${d.canceled} 取消"></div>`);
-      // 轨迹率：取消不计入「未轨迹」；在率后面标明取消/草稿/未轨迹笔数
+      // 轨迹率：取消不计入「未轨迹」；在率后面标明取消/草稿/未轨迹/未知笔数
       const rate = d.total ? Math.round((d.tracked / d.total) * 100) : 0;
       const tags = [];
       if (d.untracked > 0) tags.push(`<span class="tag-none">未轨迹${d.untracked}</span>`);
+      if (d.unknown > 0) tags.push(`<span class="tag-unknown">未知${d.unknown}</span>`);
       if (d.draft > 0) tags.push(`<span class="tag-draft">草稿${d.draft}</span>`);
       if (d.canceled > 0) tags.push(`<span class="tag-cancel">取消${d.canceled}</span>`);
       return `<div class="day-row">
@@ -1296,6 +1323,7 @@ placeholder="日期: 2026-12-12
     $("logiBadge").textContent = "近" + WINDOW_DAYS + "天 · " + winDays.length + " 天有数";
     $("lgTrack").textContent = "有轨迹 " + sum.tracked;
     $("lgNone").textContent = "未轨迹 " + sum.untracked;
+    $("lgUnknown").textContent = "未知 " + sum.unknown;
     $("lgDraft").textContent = "草稿待提交 " + sum.draft;
     $("lgCancel").textContent = "已取消 " + sum.canceled;
 
@@ -1303,6 +1331,7 @@ placeholder="日期: 2026-12-12
     const parts = [
       { key: "有轨迹", n: sum.tracked, c: "#0F6E56" },
       { key: "未有轨迹", n: sum.untracked, c: "#F09595" },
+      { key: "未知（美客多）", n: sum.unknown, c: "#534AB7" },
       { key: "草稿待提交", n: sum.draft, c: "#EF9F27" },
       { key: "已取消", n: sum.canceled, c: "#5F5E5A" }
     ].filter(p => p.n > 0);
@@ -1441,7 +1470,7 @@ placeholder="日期: 2026-12-12
     if (hist.length) {
       $("histTable").innerHTML = `
         <thead><tr>
-          <th>日期</th><th>运单</th><th>有轨迹</th><th>未轨迹</th>
+          <th>日期</th><th>运单</th><th>有轨迹</th><th>未轨迹</th><th>未知</th>
           <th>费用</th><th></th>
         </tr></thead>
         <tbody>${hist.map((h, i) => `
@@ -1450,6 +1479,7 @@ placeholder="日期: 2026-12-12
             <td>${h.total}</td>
             <td>${h.tracked}</td>
             <td>${h.untracked}</td>
+            <td>${h.unknown || 0}</td>
             <td>−${h.spent}</td>
             <td class="row-actions">
               <button data-edit="${h.date}">载入</button>
@@ -1464,7 +1494,7 @@ placeholder="日期: 2026-12-12
             reportDate: date,
             days: [{
               date: shortDate(date),
-              total: 0, tracked: 0, untracked: 0, draft: 0, canceled: 0
+              total: 0, tracked: 0, untracked: 0, unknown: 0, draft: 0, canceled: 0
             }],
             fees: {
               currency: (db.current.fees && db.current.fees.currency) || "MXN",
@@ -1480,6 +1510,7 @@ placeholder="日期: 2026-12-12
               row.querySelector('[data-k="total"]').value = h.total;
               row.querySelector('[data-k="tracked"]').value = h.tracked;
               row.querySelector('[data-k="untracked"]').value = h.untracked;
+              row.querySelector('[data-k="unknown"]').value = h.unknown || 0;
               row.querySelector('[data-k="draft"]').value = h.draft || 0;
               row.querySelector('[data-k="canceled"]').value = h.canceled || 0;
             }
@@ -1547,10 +1578,10 @@ placeholder="日期: 2026-12-12
     for (const d of days) {
       if (!d.date) throw "运单日期不能为空";
       if (d.total <= 0) throw "运单总数必须大于 0";
-      const s = d.tracked + d.untracked + d.draft + d.canceled;
+      const s = d.tracked + d.untracked + d.unknown + d.draft + d.canceled;
       if (s !== d.total) {
         $("errDays").textContent =
-          `日期 ${d.date}：有轨迹+未轨迹+草稿+取消 = ${s}，但总数填了 ${d.total}，请核对。`;
+          `日期 ${d.date}：有轨迹+未轨迹+未知+草稿+取消 = ${s}，但总数填了 ${d.total}，请核对。`;
         $("errDays").classList.add("show");
         throw "校验失败";
       }
@@ -1605,7 +1636,7 @@ placeholder="日期: 2026-12-12
       const dt = new Date(2026, m - 1, d + 1); // year only for label advance
       next = String(dt.getMonth() + 1).padStart(2, "0") + "." + String(dt.getDate()).padStart(2, "0");
     }
-    arr.push({ date: next, total: "", tracked: 0, untracked: 0, draft: 0, canceled: 0 });
+    arr.push({ date: next, total: "", tracked: 0, untracked: 0, unknown: 0, draft: 0, canceled: 0 });
     renderDayEditors(arr);
   };
   $("btnAddDeduct").onclick = () => {
@@ -1697,11 +1728,13 @@ placeholder="日期: 2026-12-12
     lines.push("【" + (db.title || "俏贝丽") + "日报 " + cur.reportDate + "】");
     lines.push("① 物流揽收：窗口共 " + sum.total + " 运单，" +
       sum.tracked + " 有轨迹，" + sum.untracked + " 未轨迹，" +
+      sum.unknown + " 未知，" +
       sum.draft + " 草稿，" + sum.canceled + " 取消");
     cur.days.forEach(d => {
       const parts = [];
       parts.push(d.tracked + " 有轨迹");
       if (d.untracked) parts.push(d.untracked + " 未有");
+      if (d.unknown) parts.push(d.unknown + " 未知");
       if (d.draft) parts.push(d.draft + " 草稿待提交");
       if (d.canceled) parts.push(d.canceled + " 已取消");
       lines.push("  · " + d.date + "：" + d.total + " 单（" + parts.join("，") + "）");
@@ -1756,10 +1789,11 @@ placeholder="日期: 2026-12-12
         total:a.total+(+d.total||0),
         tracked:a.tracked+(+d.tracked||0),
         untracked:a.untracked+(+d.untracked||0),
+        unknown:a.unknown+(+d.unknown||0),
         draft:a.draft+(+d.draft||0),
         canceled:a.canceled+(+d.canceled||0)
       };
-    },{total:0,tracked:0,untracked:0,draft:0,canceled:0});
+    },{total:0,tracked:0,untracked:0,unknown:0,draft:0,canceled:0});
   }
   function sumAmt(list){ return (list||[]).reduce(function(s,x){return s+(+x.amount||0);},0); }
   function spentOf(f){ return sumAmt(f&&f.deductions)+sumAmt(f&&f.rentFees); }
@@ -1802,11 +1836,13 @@ placeholder="日期: 2026-12-12
       var segs = [];
       if(d.tracked>0) segs.push('<div class="seg track" style="width:'+pct(d.tracked)+'">'+d.tracked+' 有轨迹</div>');
       if(d.untracked>0) segs.push('<div class="seg none" style="width:'+pct(d.untracked)+'">'+(d.untracked>=8?d.untracked+" 未轨迹":"")+'</div>');
+      if(d.unknown>0) segs.push('<div class="seg unknown" style="width:'+pct(d.unknown)+'" title="'+d.unknown+' 未知（美客多）">'+(d.unknown>=8?d.unknown+" 未知":"")+'</div>');
       if(d.draft>0) segs.push('<div class="seg draft" style="width:'+pct(d.draft)+'">'+(d.draft>=8?d.draft+" 草稿":"")+'</div>');
       if(d.canceled>0) segs.push('<div class="seg cancel" style="width:'+pct(d.canceled)+';min-width:14px"></div>');
       var rate = d.total ? Math.round(d.tracked/d.total*100) : 0;
       var tags = '';
       if(d.untracked>0) tags += '<span class="tag-none">未轨迹'+d.untracked+'</span>';
+      if(d.unknown>0) tags += '<span class="tag-unknown">未知'+d.unknown+'</span>';
       if(d.draft>0) tags += '<span class="tag-draft">草稿'+d.draft+'</span>';
       if(d.canceled>0) tags += '<span class="tag-cancel">取消'+d.canceled+'</span>';
       return '<div class="day-row"><div class="day-label">'+esc(d.date)+'</div>'+
@@ -1817,12 +1853,14 @@ placeholder="日期: 2026-12-12
   var lb = $("logiBadge"); if(lb) lb.textContent = (cur.days||[]).length+" 天窗口";
   if($("lgTrack")) $("lgTrack").textContent = "有轨迹 "+sum.tracked;
   if($("lgNone")) $("lgNone").textContent = "未轨迹 "+sum.untracked;
+  if($("lgUnknown")) $("lgUnknown").textContent = "未知 "+sum.unknown;
   if($("lgDraft")) $("lgDraft").textContent = "草稿待提交 "+sum.draft;
   if($("lgCancel")) $("lgCancel").textContent = "已取消 "+sum.canceled;
 
   var parts = [
     {key:"有轨迹",n:sum.tracked,c:"#0F6E56"},
     {key:"未有轨迹",n:sum.untracked,c:"#F09595"},
+    {key:"未知（美客多）",n:sum.unknown,c:"#534AB7"},
     {key:"草稿待提交",n:sum.draft,c:"#EF9F27"},
     {key:"已取消",n:sum.canceled,c:"#5F5E5A"}
   ].filter(function(p){return p.n>0;});
@@ -1889,9 +1927,9 @@ placeholder="日期: 2026-12-12
   if($("histBadge")) $("histBadge").textContent = hist.length+" 条";
   if($("histTable")){
     if(hist.length){
-      $("histTable").innerHTML = '<thead><tr><th>日期</th><th>运单</th><th>有轨迹</th><th>未轨迹</th><th>费用</th></tr></thead><tbody>'+
+      $("histTable").innerHTML = '<thead><tr><th>日期</th><th>运单</th><th>有轨迹</th><th>未轨迹</th><th>未知</th><th>费用</th></tr></thead><tbody>'+
         hist.map(function(h,i){
-          return '<tr class="'+(i===0?"highlight":"")+'"><td>'+esc(h.date)+(i===0?'<span class="tag today">最新</span>':"")+'</td><td>'+h.total+'</td><td>'+h.tracked+'</td><td>'+h.untracked+'</td><td>−'+(h.spent||0)+'</td></tr>';
+          return '<tr class="'+(i===0?"highlight":"")+'"><td>'+esc(h.date)+(i===0?'<span class="tag today">最新</span>':"")+'</td><td>'+h.total+'</td><td>'+h.tracked+'</td><td>'+h.untracked+'</td><td>'+(h.unknown||0)+'</td><td>−'+(h.spent||0)+'</td></tr>';
         }).join("")+'</tbody>';
     } else {
       $("histTable").innerHTML = '<tbody><tr><td>暂无历史</td></tr></tbody>';
