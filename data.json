@@ -8,6 +8,7 @@
         "total": 240,
         "tracked": 226,
         "untracked": 0,
+        "unknown": 13,
         "draft": 0,
         "canceled": 1
       },
@@ -16,6 +17,7 @@
         "total": 220,
         "tracked": 205,
         "untracked": 0,
+        "unknown": 15,
         "draft": 0,
         "canceled": 0
       },
@@ -24,6 +26,7 @@
         "total": 127,
         "tracked": 41,
         "untracked": 78,
+        "unknown": 7,
         "draft": 0,
         "canceled": 1
       }
@@ -66,6 +69,7 @@
       "total": 127,
       "tracked": 41,
       "untracked": 78,
+      "unknown": 7,
       "draft": 0,
       "canceled": 1,
       "spent": 9758.8117
@@ -75,6 +79,7 @@
       "total": 220,
       "tracked": 205,
       "untracked": 0,
+      "unknown": 15,
       "draft": 0,
       "canceled": 0,
       "spent": 5970.3805
@@ -84,6 +89,7 @@
       "total": 240,
       "tracked": 226,
       "untracked": 0,
+      "unknown": 13,
       "draft": 0,
       "canceled": 1,
       "spent": 2297.0036
@@ -92,7 +98,7 @@
   "_meta": {
     "source": "feishu_bitable_auto",
     "app_token": "NFjdbAG04anifmsBtWYcaIm9nmg",
-    "synced_at": "2026-12-12 13:07:39+0800",
+    "synced_at": "2026-12-12 13:16:48+0800",
     "days_count": 3,
     "deduction_count": 3,
     "rent_fee_count": 3
