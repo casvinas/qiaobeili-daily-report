@@ -1,0 +1,52 @@
+# 方案1：定时从飞书多维表格同步 data.json
+# 每 10 分钟执行一次；也可在 Actions 里手动 Run workflow
+name: Sync Feishu Bitable to data.json
+
+on:
+  schedule:
+    # 每 10 分钟（UTC）。GitHub 使用 UTC 时间。
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-bitable
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Sync from Feishu Bitable
+        env:
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+          BITABLE_APP_TOKEN: ${{ vars.BITABLE_APP_TOKEN || 'NFjdbAG04anifmsBtWYcaIm9nmg' }}
+          TABLE_LOGISTICS: ${{ vars.TABLE_LOGISTICS || 'tblw8kShfWMa56kZ' }}
+          TABLE_FEE: ${{ vars.TABLE_FEE || 'tbloACwhDLRzXlmq' }}
+          OUTPUT_PATH: data.json
+        run: python sync_bitable.py
+
+      - name: Commit and push data.json
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data.json
+          if git diff --staged --quiet; then
+            echo "data.json unchanged"
+          else
+            git commit -m "chore: sync data.json from Feishu Bitable"
+            git push
+          fi
