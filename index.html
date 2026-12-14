@@ -289,6 +289,75 @@
     margin-left: 4px;
     vertical-align: 1px;
   }
+  .day-meta .tag-over {
+    display: inline-block;
+    background: #A32D2D;
+    color: #fff;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    margin-left: 4px;
+    vertical-align: 1px;
+    box-shadow: 0 1px 4px rgba(163,45,45,.5);
+  }
+  .day-meta .tag-due {
+    display: inline-block;
+    background: #EF9F27;
+    color: #fff;
+    border-radius: 4px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    margin-left: 4px;
+    vertical-align: 1px;
+  }
+
+  /* 轨迹预警：顶部横幅 + 整行高亮 */
+  .alert-banner {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-radius: 12px;
+    padding: 13px 16px;
+    margin-bottom: 14px;
+    color: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.5;
+    animation: alertGlow 1.6s ease-in-out infinite;
+  }
+  .alert-banner.red { background: linear-gradient(135deg, #C0392B 0%, #A32D2D 100%); }
+  .alert-banner.amber { background: linear-gradient(135deg, #F5A623 0%, #EF9F27 100%); }
+  .alert-banner .alert-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #fff; flex-shrink: 0;
+    animation: alertBlink 1s ease-in-out infinite;
+  }
+  @keyframes alertGlow {
+    0%, 100% { box-shadow: 0 4px 12px rgba(163,45,45,.35); }
+    50% { box-shadow: 0 4px 22px rgba(163,45,45,.75); }
+  }
+  .alert-banner.amber { animation-name: alertGlowAmber; }
+  @keyframes alertGlowAmber {
+    0%, 100% { box-shadow: 0 4px 12px rgba(239,159,39,.35); }
+    50% { box-shadow: 0 4px 22px rgba(239,159,39,.75); }
+  }
+  @keyframes alertBlink { 50% { opacity: .25; } }
+  .day-row.warn-over {
+    background: #FCEBEB;
+    box-shadow: inset 0 0 0 1.5px #F09595;
+    border-radius: 8px;
+    padding: 7px 8px;
+    margin-bottom: 8px;
+  }
+  .day-row.warn-due {
+    background: #FFF6E5;
+    box-shadow: inset 0 0 0 1.5px #EF9F27;
+    border-radius: 8px;
+    padding: 7px 8px;
+    margin-bottom: 8px;
+  }
   .day-meta .tag-draft {
     display: inline-block;
     background: #EF9F27;
@@ -800,10 +869,12 @@ placeholder="日期: 2026-12-12
 
   <!-- ========== 看板 ========== -->
   <div id="dashboard">
+    <div class="alert-banner red" id="alertBanner" style="display:none"></div>
     <div class="kpis" id="kpis"></div>
 
-    <div class="card">
+    <div class="card" id="logiCard">
       <h2>① 物流揽收 <span class="badge" id="logiBadge">—</span></h2>
+      <div class="note warn" id="warnNote" style="display:none;margin-top:0;margin-bottom:10px"></div>
       <div id="dayRows"></div>
       <div class="legend">
         <span><i class="dot" style="background:#0F6E56"></i><span id="lgTrack">有轨迹</span></span>
@@ -1002,6 +1073,22 @@ placeholder="日期: 2026-12-12
   function isoAddDays(iso, n) {
     const d = new Date(iso + "T00:00:00");
     d.setDate(d.getDate() + n);
+    return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
+  }
+  /** 预警截止日 = 该日之后的第 2 个工作日（跳过周六、周日）。
+   *  若该日本身是周六/周日，从下周一起数，自然落到周二。 */
+  function deadlineFor(iso) {
+    let cur = iso;
+    let cnt = 0;
+    for (let i = 0; i < 10 && cnt < 2; i++) {
+      cur = isoAddDays(cur, 1);
+      const w = new Date(cur + "T00:00:00").getDay();
+      if (w !== 0 && w !== 6) cnt++;
+    }
+    return cur;
+  }
+  function todayIso() {
+    const d = new Date();
     return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
   /** 最近 7 天（锚点=报告日或数据最新日），升序 */
@@ -1272,7 +1359,37 @@ placeholder="日期: 2026-12-12
       <div class="kpi"><div class="num warn">${sum.untracked}</div><div class="lbl">未有轨迹</div></div>
       <div class="kpi"><div class="num amber">−${fmtMoney(totalSpend)}</div><div class="lbl">近${WINDOW_DAYS}天费用合计</div></div>`;
 
-    /* Day rows */
+    /* Day rows + 轨迹预警（2 工作日内应有轨迹） */
+    const today = todayIso();
+    const warns = winDays.map(d => {
+      const isoD = shortToIso(d.date, ref);
+      if (!isoD || !(d.untracked > 0)) return null;
+      const dl = deadlineFor(isoD);
+      if (today > dl) return { d, dl, k: "over" };
+      if (today === dl) return { d, dl, k: "due" };
+      return null;
+    }).filter(Boolean);
+    const overList = warns.filter(w => w.k === "over");
+    const dueList = warns.filter(w => w.k === "due");
+
+    /* 顶部预警横幅（最醒目） */
+    const banner = $("alertBanner");
+    if (overList.length || dueList.length) {
+      const isOver = overList.length > 0;
+      banner.style.display = "flex";
+      banner.className = "alert-banner " + (isOver ? "red" : "amber");
+      const seg = [];
+      overList.forEach(w => seg.push(`${w.d.date} 超期未轨迹 ${w.d.untracked}（截止${shortDate(w.dl)}）`));
+      dueList.forEach(w => seg.push(`${w.d.date} 今日到期未轨迹 ${w.d.untracked}`));
+      banner.innerHTML =
+        `<span class="alert-dot"></span>` +
+        `<span>🚨 轨迹预警 · ${isOver ? overList.length + " 天已逾期" : "今日到期"}：` +
+        `${seg.join("；")}　|　规则：2工作日内应有轨迹，周末顺延至周二</span>`;
+    } else {
+      banner.style.display = "none";
+      banner.innerHTML = "";
+    }
+
     $("dayRows").innerHTML = winDays.map(d => {
       const t = d.total || 1;
       const pct = n => ((+n || 0) / t * 100).toFixed(1) + "%";
@@ -1287,13 +1404,36 @@ placeholder="日期: 2026-12-12
       if (d.untracked > 0) tags.push(`<span class="tag-none">未轨迹${d.untracked}</span>`);
       if (d.draft > 0) tags.push(`<span class="tag-draft">草稿${d.draft}</span>`);
       if (d.canceled > 0) tags.push(`<span class="tag-cancel">取消${d.canceled}</span>`);
-      return `<div class="day-row">
-        <div class="day-label">${d.date}</div>
+      const isoD = shortToIso(d.date, ref);
+      const dl = isoD && d.untracked > 0 ? deadlineFor(isoD) : "";
+      let rowCls = "";
+      if (dl && today > dl) { tags.push(`<span class="tag-over">⚠超期·未轨迹${d.untracked}</span>`); rowCls = " warn-over"; }
+      else if (dl && today === dl) { tags.push(`<span class="tag-due">今日到期·未轨迹${d.untracked}</span>`); rowCls = " warn-due"; }
+      const lblTitle = dl ? ` title="轨迹预警截止 ${shortDate(dl)}（2工作日）"` : "";
+      return `<div class="day-row${rowCls}">
+        <div class="day-label"${lblTitle}>${d.date}</div>
         <div class="bar-track">${segs.join("")}</div>
         <div class="day-meta"><b>${d.total}</b> 单 · ${rate}% 轨迹${tags.join("")}</div>
       </div>`;
     }).join("") || `<div class="hint">近${WINDOW_DAYS}天暂无运单数据</div>`;
-    $("logiBadge").textContent = "近" + WINDOW_DAYS + "天 · " + winDays.length + " 天有数";
+    $("logiBadge").textContent =
+      "近" + WINDOW_DAYS + "天 · " + winDays.length + " 天有数" +
+      (overList.length ? " · " + overList.length + " 天逾期" : "");
+    $("logiBadge").className = overList.length ? "badge red" : "badge";
+    $("logiCard").style.borderColor = overList.length ? "#F09595" : "";
+    $("logiCard").style.borderWidth = overList.length ? "2px" : "";
+    const warnParts = [];
+    overList.forEach(w => warnParts.push(`${w.d.date}（截止${shortDate(w.dl)}）超期未轨迹 ${w.d.untracked}`));
+    dueList.forEach(w => warnParts.push(`${w.d.date} 今日到期 · 未轨迹 ${w.d.untracked}`));
+    const warnNote = $("warnNote");
+    if (warnParts.length) {
+      warnNote.style.display = "flex";
+      warnNote.className = "note warn";
+      warnNote.textContent = "⚠ 轨迹预警（2工作日内应有轨迹）：" + warnParts.join("；");
+    } else {
+      warnNote.style.display = "none";
+      warnNote.textContent = "";
+    }
     $("lgTrack").textContent = "有轨迹 " + sum.tracked;
     $("lgNone").textContent = "未轨迹 " + sum.untracked;
     $("lgDraft").textContent = "草稿待提交 " + sum.draft;
@@ -1706,6 +1846,17 @@ placeholder="日期: 2026-12-12
       if (d.canceled) parts.push(d.canceled + " 已取消");
       lines.push("  · " + d.date + "：" + d.total + " 单（" + parts.join("，") + "）");
     });
+    const warnNow = todayIso();
+    const warnLines = [];
+    (cur.days || []).forEach(d => {
+      if (!(d.untracked > 0)) return;
+      const isoD = shortToIso(d.date, cur.reportDate);
+      if (!isoD) return;
+      const dl = deadlineFor(isoD);
+      if (warnNow > dl) warnLines.push(`${d.date}（截止${shortDate(dl)}）超期未轨迹${d.untracked}`);
+      else if (warnNow === dl) warnLines.push(`${d.date} 今日到期·未轨迹${d.untracked}`);
+    });
+    if (warnLines.length) lines.push("⚠ 轨迹预警（2工作日）：" + warnLines.join("；"));
     lines.push("② 费用情况：出库 −" + fmtMoney(outS) + "，仓租 −" + fmtMoney(rentS) +
       "，合计 −" + fmtMoney(totalS) + " " + curCode);
     if (fees.deductions && fees.deductions.length) {
@@ -1794,6 +1945,22 @@ placeholder="日期: 2026-12-12
     '<div class="kpi"><div class="num warn">'+sum.untracked+'</div><div class="lbl">未有轨迹</div></div>'+
     '<div class="kpi"><div class="num amber">−'+fmtMoney(totalS)+'</div><div class="lbl">费用合计</div></div>';
 
+  // 轨迹预警（2 工作日内应有轨迹；周末顺延）
+  function pad2(n){ return String(n).padStart(2,"0"); }
+  function shortToIso(s, ref){
+    var m = String(s||"").match(/^(\d{1,2})[.\-/](\d{1,2})$/);
+    if(!m) return /^\d{4}-\d{2}-\d{2}$/.test(String(s||"")) ? String(s).slice(0,10) : "";
+    return String(ref||"2026").slice(0,4)+"-"+pad2(m[1])+"-"+pad2(m[2]);
+  }
+  function isoAddDays(iso,n){ var d=new Date(iso+"T00:00:00"); d.setDate(d.getDate()+n); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
+  function deadlineFor(iso){
+    var cur=iso,c=0;
+    for(var i=0;i<10&&c<2;i++){ cur=isoAddDays(cur,1); var w=new Date(cur+"T00:00:00").getDay(); if(w!==0&&w!==6)c++; }
+    return cur;
+  }
+  var today = (function(){ var d=new Date(); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); })();
+  var refIso = cur.reportDate || today;
+
   var dayRows = $("dayRows");
   if(dayRows){
     dayRows.innerHTML = (cur.days||[]).map(function(d){
@@ -1809,12 +1976,27 @@ placeholder="日期: 2026-12-12
       if(d.untracked>0) tags += '<span class="tag-none">未轨迹'+d.untracked+'</span>';
       if(d.draft>0) tags += '<span class="tag-draft">草稿'+d.draft+'</span>';
       if(d.canceled>0) tags += '<span class="tag-cancel">取消'+d.canceled+'</span>';
-      return '<div class="day-row"><div class="day-label">'+esc(d.date)+'</div>'+
+      var isoD = shortToIso(d.date, refIso);
+      var dl = (isoD && d.untracked>0) ? deadlineFor(isoD) : "";
+      var wcls = "";
+      if(dl && today > dl){ tags += '<span class="tag-over">⚠超期·未轨迹'+d.untracked+'</span>'; wcls = " warn-over"; }
+      else if(dl && today === dl){ tags += '<span class="tag-due">今日到期·未轨迹'+d.untracked+'</span>'; wcls = " warn-due"; }
+      return '<div class="day-row'+wcls+'"><div class="day-label"'+(dl?' title="轨迹预警截止 '+dl.slice(5).replace("-",".")+'（2工作日）"':'')+'>'+esc(d.date)+'</div>'+
         '<div class="bar-track">'+segs.join("")+'</div>'+
         '<div class="day-meta"><b>'+d.total+'</b> 单 · '+rate+'% 轨迹'+tags+'</div></div>';
     }).join("");
   }
-  var lb = $("logiBadge"); if(lb) lb.textContent = (cur.days||[]).length+" 天窗口";
+  var overN = 0;
+  (cur.days||[]).forEach(function(d){
+    if(!(d.untracked>0)) return;
+    var isoD = shortToIso(d.date, refIso);
+    if(isoD && today > deadlineFor(isoD)) overN++;
+  });
+  var lb = $("logiBadge");
+  if(lb){
+    lb.textContent = (cur.days||[]).length+" 天窗口"+(overN?" · "+overN+" 天逾期":"");
+    lb.className = overN ? "badge red" : "badge";
+  }
   if($("lgTrack")) $("lgTrack").textContent = "有轨迹 "+sum.tracked;
   if($("lgNone")) $("lgNone").textContent = "未轨迹 "+sum.untracked;
   if($("lgDraft")) $("lgDraft").textContent = "草稿待提交 "+sum.draft;
