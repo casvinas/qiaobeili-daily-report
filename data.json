@@ -35,9 +35,9 @@
         "total": 241,
         "tracked": 0,
         "untracked": 227,
-        "unknown": 13,
+        "unknown": 12,
         "draft": 0,
-        "canceled": 1
+        "canceled": 2
       },
       {
         "date": "12.14",
@@ -101,9 +101,9 @@
       "total": 241,
       "tracked": 0,
       "untracked": 227,
-      "unknown": 13,
+      "unknown": 12,
       "draft": 0,
-      "canceled": 1,
+      "canceled": 2,
       "spent": 14690.2685
     },
     {
@@ -140,7 +140,7 @@
   "_meta": {
     "source": "feishu_bitable_auto",
     "app_token": "NFjdbAG04anifmsBtWYcaIm9nmg",
-    "synced_at": "2026-12-14 10:01:27+0800",
+    "synced_at": "2026-12-14 10:05:23+0800",
     "days_count": 5,
     "deduction_count": 3,
     "rent_fee_count": 4
