@@ -228,16 +228,16 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
     days = []
     for rec in logistics:
         f = rec.get("fields") or {}
-        total = int(field_num(f.get("运单总数")))
+        raw_total = int(field_num(f.get("运单总数")))
         tracked = int(field_num(f.get("有轨迹")))
         untracked = int(field_num(f.get("未轨迹")))
-        unknown = int(field_num(f.get("未知-美客多")))
         draft = int(field_num(f.get("草稿待提交")))
         canceled = int(field_num(f.get("已取消")))
-        # 校验：若总数与分项和不一致，以分项和为准（防手滑）
-        s = tracked + untracked + unknown + draft + canceled
+        # 「未知-美客多」不计入任何统计（当不存在）：
+        # 总数 = 有轨迹 + 未轨迹 + 草稿 + 取消（与运单总数字段是否含未知无关）
+        total = tracked + untracked + draft + canceled
         if total <= 0:
-            total = s
+            total = raw_total  # 分项未填时退回原始总数
         date_s = parse_date_short(f.get("日期"))
         if not date_s:
             continue
@@ -247,7 +247,6 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
                 "total": total,
                 "tracked": tracked,
                 "untracked": untracked,
-                "unknown": unknown,
                 "draft": draft,
                 "canceled": canceled,
             }
@@ -336,7 +335,6 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
                 "total": d["total"],
                 "tracked": d["tracked"],
                 "untracked": d["untracked"],
-                "unknown": d["unknown"],
                 "draft": d["draft"],
                 "canceled": d["canceled"],
                 "spent": int(spent) if abs(spent - int(spent)) < 1e-6 else spent,
