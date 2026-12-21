@@ -1,16 +1,8 @@
 {
   "title": "墨西哥俏贝丽自营仓",
   "current": {
-    "reportDate": "2026-12-20",
+    "reportDate": "2026-12-21",
     "days": [
-      {
-        "date": "12.14",
-        "total": 237,
-        "tracked": 237,
-        "untracked": 0,
-        "draft": 0,
-        "canceled": 0
-      },
       {
         "date": "12.15",
         "total": 231,
@@ -53,10 +45,18 @@
       },
       {
         "date": "12.20",
-        "total": 110,
+        "total": 187,
         "tracked": 11,
-        "untracked": 97,
-        "draft": 2,
+        "untracked": 176,
+        "draft": 0,
+        "canceled": 0
+      },
+      {
+        "date": "12.21",
+        "total": 139,
+        "tracked": 0,
+        "untracked": 136,
+        "draft": 3,
         "canceled": 0
       }
     ],
@@ -90,10 +90,6 @@
       ],
       "rentFees": [
         {
-          "date": "12.14",
-          "amount": 561.1955
-        },
-        {
           "date": "12.15",
           "amount": 548.939
         },
@@ -118,13 +114,22 @@
   },
   "history": [
     {
-      "date": "2026-12-20",
-      "total": 110,
-      "tracked": 11,
-      "untracked": 97,
-      "draft": 2,
+      "date": "2026-12-21",
+      "total": 139,
+      "tracked": 0,
+      "untracked": 136,
+      "draft": 3,
       "canceled": 0,
-      "spent": 25407.648
+      "spent": 24846.4525
+    },
+    {
+      "date": "2026-12-20",
+      "total": 187,
+      "tracked": 11,
+      "untracked": 176,
+      "draft": 0,
+      "canceled": 0,
+      "spent": 24846.4525
     },
     {
       "date": "2026-12-19",
@@ -133,7 +138,7 @@
       "untracked": 0,
       "draft": 0,
       "canceled": 2,
-      "spent": 22803.648
+      "spent": 22242.4525
     },
     {
       "date": "2026-12-18",
@@ -142,7 +147,7 @@
       "untracked": 0,
       "draft": 0,
       "canceled": 2,
-      "spent": 19191.4697
+      "spent": 18630.2742
     },
     {
       "date": "2026-12-17",
@@ -151,7 +156,7 @@
       "untracked": 0,
       "draft": 0,
       "canceled": 0,
-      "spent": 16137.8455
+      "spent": 15576.65
     },
     {
       "date": "2026-12-16",
@@ -160,7 +165,7 @@
       "untracked": 0,
       "draft": 0,
       "canceled": 3,
-      "spent": 12010.9955
+      "spent": 11449.8
     },
     {
       "date": "2026-12-15",
@@ -169,24 +174,15 @@
       "untracked": 0,
       "draft": 0,
       "canceled": 1,
-      "spent": 8982.1345
-    },
-    {
-      "date": "2026-12-14",
-      "total": 237,
-      "tracked": 237,
-      "untracked": 0,
-      "draft": 0,
-      "canceled": 0,
-      "spent": 561.1955
+      "spent": 8420.939
     }
   ],
   "_meta": {
     "source": "feishu_bitable_auto",
     "app_token": "NFjdbAG04anifmsBtWYcaIm9nmg",
-    "synced_at": "2026-12-21 06:01:36+0800",
+    "synced_at": "2026-12-21 09:09:17+0800",
     "days_count": 7,
     "deduction_count": 6,
-    "rent_fee_count": 6
+    "rent_fee_count": 5
   }
 }
