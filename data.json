@@ -1,16 +1,8 @@
 {
   "title": "墨西哥俏贝丽自营仓",
   "current": {
-    "reportDate": "2026-12-22",
+    "reportDate": "2026-12-23",
     "days": [
-      {
-        "date": "12.16",
-        "total": 258,
-        "tracked": 255,
-        "untracked": 0,
-        "draft": 0,
-        "canceled": 3
-      },
       {
         "date": "12.17",
         "total": 231,
@@ -58,6 +50,14 @@
         "untracked": 187,
         "draft": 0,
         "canceled": 3
+      },
+      {
+        "date": "12.23",
+        "total": 109,
+        "tracked": 0,
+        "untracked": 109,
+        "draft": 0,
+        "canceled": 0
       }
     ],
     "fees": {
@@ -114,6 +114,15 @@
   },
   "history": [
     {
+      "date": "2026-12-23",
+      "total": 109,
+      "tracked": 0,
+      "untracked": 109,
+      "draft": 0,
+      "canceled": 0,
+      "spent": 22471.096
+    },
+    {
       "date": "2026-12-22",
       "total": 206,
       "tracked": 16,
@@ -166,21 +175,12 @@
       "draft": 0,
       "canceled": 0,
       "spent": 4126.85
-    },
-    {
-      "date": "2026-12-16",
-      "total": 258,
-      "tracked": 255,
-      "untracked": 0,
-      "draft": 0,
-      "canceled": 3,
-      "spent": 0
     }
   ],
   "_meta": {
     "source": "feishu_bitable_auto",
     "app_token": "NFjdbAG04anifmsBtWYcaIm9nmg",
-    "synced_at": "2026-12-23 09:32:05+0800",
+    "synced_at": "2026-12-23 09:37:51+0800",
     "days_count": 7,
     "deduction_count": 6,
     "rent_fee_count": 5
