@@ -1,7 +1,7 @@
 {
   "title": "墨西哥俏贝丽自营仓",
   "current": {
-    "reportDate": "2026-12-31",
+    "reportDate": "2027-12-31",
     "days": [
       {
         "date": "12.25",
@@ -110,7 +110,7 @@
   },
   "history": [
     {
-      "date": "2026-12-31",
+      "date": "2027-12-31",
       "total": 109,
       "tracked": 50,
       "untracked": 59,
@@ -119,7 +119,7 @@
       "spent": 18599.8821
     },
     {
-      "date": "2026-12-30",
+      "date": "2027-12-30",
       "total": 178,
       "tracked": 178,
       "untracked": 0,
@@ -128,7 +128,7 @@
       "spent": 15791.8821
     },
     {
-      "date": "2026-12-29",
+      "date": "2027-12-29",
       "total": 213,
       "tracked": 213,
       "untracked": 0,
@@ -137,7 +137,7 @@
       "spent": 13061.689
     },
     {
-      "date": "2026-12-28",
+      "date": "2027-12-28",
       "total": 182,
       "tracked": 180,
       "untracked": 0,
@@ -146,7 +146,7 @@
       "spent": 7663.6024
     },
     {
-      "date": "2026-12-27",
+      "date": "2027-12-27",
       "total": 190,
       "tracked": 189,
       "untracked": 0,
@@ -155,7 +155,7 @@
       "spent": 7154.0392
     },
     {
-      "date": "2026-12-26",
+      "date": "2027-12-26",
       "total": 164,
       "tracked": 164,
       "untracked": 0,
@@ -164,7 +164,7 @@
       "spent": 1008.604
     },
     {
-      "date": "2026-12-25",
+      "date": "2027-12-25",
       "total": 126,
       "tracked": 122,
       "untracked": 0,
@@ -176,7 +176,7 @@
   "_meta": {
     "source": "feishu_bitable_auto",
     "app_token": "NFjdbAG04anifmsBtWYcaIm9nmg",
-    "synced_at": "2026-12-31 16:17:56+0800",
+    "synced_at": "2027-01-01 00:30:12+0800",
     "days_count": 7,
     "deduction_count": 4,
     "rent_fee_count": 6
