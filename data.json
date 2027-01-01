@@ -53,11 +53,11 @@
       },
       {
         "date": "12.31",
-        "total": 109,
-        "tracked": 50,
-        "untracked": 59,
+        "total": 189,
+        "tracked": 188,
+        "untracked": 0,
         "draft": 0,
-        "canceled": 0
+        "canceled": 1
       }
     ],
     "fees": {
@@ -104,6 +104,10 @@
         {
           "date": "12.30",
           "amount": 522.1931
+        },
+        {
+          "date": "12.31",
+          "amount": 517.6904
         }
       ]
     }
@@ -111,12 +115,12 @@
   "history": [
     {
       "date": "2027-12-31",
-      "total": 109,
-      "tracked": 50,
-      "untracked": 59,
+      "total": 189,
+      "tracked": 188,
+      "untracked": 0,
       "draft": 0,
-      "canceled": 0,
-      "spent": 18599.8821
+      "canceled": 1,
+      "spent": 19117.572500000002
     },
     {
       "date": "2027-12-30",
@@ -176,9 +180,9 @@
   "_meta": {
     "source": "feishu_bitable_auto",
     "app_token": "NFjdbAG04anifmsBtWYcaIm9nmg",
-    "synced_at": "2027-01-01 10:39:32+0800",
+    "synced_at": "2027-01-01 12:25:58+0800",
     "days_count": 7,
     "deduction_count": 4,
-    "rent_fee_count": 6
+    "rent_fee_count": 7
   }
 }
