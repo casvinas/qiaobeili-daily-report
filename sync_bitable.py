@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -24,6 +25,8 @@ from pathlib import Path
 
 TZ = timezone(timedelta(hours=8))
 FEISHU_BASE = "https://open.feishu.cn/open-apis"
+ISO_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+MMDD_RE = re.compile(r"^(\d{1,2})[./-](\d{1,2})$")
 
 # 墨西哥俏贝丽自营仓日报 Base
 DEFAULT_APP_TOKEN = "NFjdbAG04anifmsBtWYcaIm9nmg"
@@ -122,36 +125,38 @@ def field_num(v) -> float:
         return 0
 
 
-def parse_date_short(v) -> str:
-    """返回 MM.DD，用于物流行日期。"""
-    if v is None or v == "":
-        return ""
-    if isinstance(v, (int, float)):
-        # ms timestamp
-        ms = int(v)
-        if ms > 10**12:
-            ms = ms // 1000
-        dt = datetime.fromtimestamp(ms, tz=TZ)
-        return f"{dt.month:02d}.{dt.day:02d}"
-    if isinstance(v, str):
-        s = v.strip()
-        # 2026-12-12
-        if len(s) >= 10 and s[4] == "-" and s[7] == "-":
-            try:
-                dt = datetime.strptime(s[:10], "%Y-%m-%d")
-                return f"{dt.month:02d}.{dt.day:02d}"
-            except ValueError:
-                pass
-        # 12.12 / 12/12
-        s2 = s.replace("/", ".")
-        if "." in s2:
-            return s2
-        return s
-    return str(v)
+def infer_mmdd_date(mmdd: str, ref: datetime) -> datetime | None:
+    """MM.DD 跨年推断（规则 B）：在 {ref.year-1, ref.year, ref.year+1} 中
+    选离 ref 最近的年份；相对 ref 落在未来超过 45 天的候选重罚。
+    例：ref=2027-01-01 → 12.31=2026-12-31，01.01=2027-01-01。"""
+    s = str(mmdd or "").strip().replace("/", ".")
+    m = MMDD_RE.match(s)
+    if not m:
+        return None
+    mm, dd = int(m.group(1)), int(m.group(2))
+    best: datetime | None = None
+    best_score: float | None = None
+    for y in (ref.year - 1, ref.year, ref.year + 1):
+        try:
+            cand = datetime(y, mm, dd, tzinfo=TZ)
+        except ValueError:
+            continue
+        delta = (cand.date() - ref.date()).days
+        score = abs(delta) + (10000 if delta > 45 else 0)
+        if best_score is None or score < best_score:
+            best, best_score = cand, score
+    return best
 
 
-def parse_date_iso(v) -> str:
-    """返回 YYYY-MM-DD。"""
+def iso_to_dt(iso: str) -> datetime | None:
+    try:
+        return datetime.strptime(str(iso)[:10], "%Y-%m-%d").replace(tzinfo=TZ)
+    except Exception:
+        return None
+
+
+def parse_date_iso(v, ref: datetime | None = None) -> str:
+    """返回 YYYY-MM-DD（完整日期优先；MM.DD 按规则 B 跨年推断），失败返回 ""。"""
     if v is None or v == "":
         return ""
     if isinstance(v, (int, float)):
@@ -161,18 +166,15 @@ def parse_date_iso(v) -> str:
         return datetime.fromtimestamp(ms, tz=TZ).strftime("%Y-%m-%d")
     if isinstance(v, str):
         s = v.strip()
-        if len(s) >= 10 and s[4] == "-":
+        if ISO_RE.match(s):
             return s[:10]
-        # MM.DD → 当年
-        if "." in s:
-            try:
-                mm, dd = s.split(".")[:2]
-                year = datetime.now(tz=TZ).year
-                return f"{year}-{int(mm):02d}-{int(dd):02d}"
-            except ValueError:
-                return s
-        return s
-    return str(v)
+        if len(s) >= 10 and s[4] == "-" and s[7] == "-":
+            return s[:10] if ISO_RE.match(s[:10]) else ""
+        dt = infer_mmdd_date(s, ref or datetime.now(tz=TZ))
+        if dt:
+            return dt.strftime("%Y-%m-%d")
+        return ""
+    return ""
 
 
 def short_from_iso(iso: str) -> str:
@@ -183,14 +185,6 @@ def short_from_iso(iso: str) -> str:
 
 
 WINDOW_DAYS = 7
-
-
-def short_to_date(short: str, year: int) -> datetime | None:
-    try:
-        m, d = short.split(".")
-        return datetime(year, int(m), int(d), tzinfo=TZ)
-    except Exception:
-        return None
 
 
 def last_n_days(items: list, date_getter, n: int = WINDOW_DAYS) -> list:
@@ -238,12 +232,15 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
         total = tracked + untracked + draft + canceled
         if total <= 0:
             total = raw_total  # 分项未填时退回原始总数
-        date_s = parse_date_short(f.get("日期"))
-        if not date_s:
+        # 规则 A：完整日期优先，保留 YYYY-MM-DD
+        iso = parse_date_iso(f.get("日期"))
+        if not iso:
             continue
+        date_s = short_from_iso(iso)
         days.append(
             {
                 "date": date_s,
+                "date_iso": iso,
                 "total": total,
                 "tracked": tracked,
                 "untracked": untracked,
@@ -252,19 +249,13 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
             }
         )
 
-    def day_key(d):
-        try:
-            m, dd = d["date"].split(".")
-            return (int(m), int(dd))
-        except Exception:
-            return (0, 0)
+    # 按真实日期升序（不是 MM.DD 字符串比较）
+    days.sort(key=lambda d: d["date_iso"])
 
-    days.sort(key=day_key)
-
-    # 7 天窗口：只保留最近 7 天物流
+    # 7 天窗口：锚点 = 列表内最大真实日期（规则 C）
     days = last_n_days(
         days,
-        lambda d: short_to_date(d.get("date") or "", datetime.now(tz=TZ).year),
+        lambda d: iso_to_dt(d.get("date_iso") or ""),
         n=WINDOW_DAYS,
     )
 
@@ -280,35 +271,34 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
         cur = field_text(f.get("货币"))
         if cur:
             currency = cur
-        short = short_from_iso(iso) if iso else parse_date_short(f.get("日期"))
-        if not short or amount == 0:
+        if not iso or amount == 0:
             continue
+        short = short_from_iso(iso)
         note = field_text(f.get("备注"))
         if "仓租" in typ:
-            rent_fees.append({"date": short, "amount": amount, **({"note": note} if note else {})})
+            rent_fees.append({"date": short, "date_iso": iso, "amount": amount, **({"note": note} if note else {})})
         else:
             # 出库扣费（默认/空类型按出库处理）
-            deductions.append({"date": short, "amount": amount})
+            deductions.append({"date": short, "date_iso": iso, "amount": amount})
 
-    deductions.sort(key=lambda x: (x.get("date") or ""))
-    rent_fees.sort(key=lambda x: (x.get("date") or ""))
+    deductions.sort(key=lambda x: x.get("date_iso") or "")
+    rent_fees.sort(key=lambda x: x.get("date_iso") or "")
 
-    # 7 天窗口锚点：物流最新日 或 任一费用最新日
-    cand = [d for d in [days[-1]["date"] if days else "",
-                        deductions[-1]["date"] if deductions else "",
-                        rent_fees[-1]["date"] if rent_fees else ""] if d]
-    anchor_short = max(cand) if cand else ""
-    if anchor_short:
-        year_a = datetime.now(tz=TZ).year
-        anchor_dt = short_to_date(anchor_short, year_a)
+    # 7 天窗口锚点 = 所有真实日期的最大值（规则 C，禁止 MM.DD 字符串 max / now.year）
+    cand_iso = [d["date_iso"] for d in days if d.get("date_iso")]
+    cand_iso += [x["date_iso"] for x in deductions + rent_fees if x.get("date_iso")]
+    if cand_iso:
+        anchor_iso = max(cand_iso)
+        anchor_dt = iso_to_dt(anchor_iso)
         if anchor_dt:
-            cut = datetime(anchor_dt.year, anchor_dt.month, anchor_dt.day, tzinfo=TZ) - timedelta(
-                days=WINDOW_DAYS - 1
-            )
+            cut = anchor_dt - timedelta(days=WINDOW_DAYS - 1)
 
-            def _in7(item):
-                dt = short_to_date(item.get("date") or "", year_a)
-                return dt is not None and dt >= cut
+            def _in7(item, _anchor=anchor_dt, _cut=cut):
+                i = item.get("date_iso") or ""
+                dt = iso_to_dt(i)
+                if dt is None:
+                    dt = infer_mmdd_date(item.get("date") or "", _anchor)
+                return dt is not None and _cut <= dt <= _anchor
 
             deductions = [x for x in deductions if _in7(x)]
             rent_fees = [x for x in rent_fees if _in7(x)]
@@ -319,18 +309,27 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
     # --- history: 当日运单量 = 物流表该日「运单总数」，不做跨日累加 ---
     history = []
     for d in days:
-        short = d["date"]
-        # spent: 截至该日的费用累计（出库 + 仓租）
-        spent = sum(x["amount"] for x in deductions if x["date"] and x["date"] <= short)
-        spent += sum(x["amount"] for x in rent_fees if x["date"] and x["date"] <= short)
-        try:
-            mm, dd = short.split(".")
-            iso_d = f"{datetime.now(tz=TZ).year}-{int(mm):02d}-{int(dd):02d}"
-        except Exception:
-            iso_d = short
+        day_iso = d["date_iso"]
+        day_dt = iso_to_dt(day_iso)
+
+        def _fee_sum(lst, _day_iso=day_iso, _day_dt=day_dt):
+            s = 0.0
+            for x in lst:
+                fi = x.get("date_iso") or ""
+                fdt = iso_to_dt(fi)
+                if fdt is None and _day_dt is not None:
+                    fdt = infer_mmdd_date(x.get("date") or "", _day_dt)
+                    fi = fdt.strftime("%Y-%m-%d") if fdt else ""
+                if fi and fi <= _day_iso:
+                    s += x["amount"]
+            return s
+
+        # spent: 截至该日的费用累计（出库 + 仓租），按真实日期比较（跨年安全）
+        spent = _fee_sum(deductions) + _fee_sum(rent_fees)
         history.append(
             {
-                "date": iso_d,
+                # 规则 E：history.date 必须是正确 YYYY-MM-DD
+                "date": day_iso,
                 # 与多维表【运单总数】一致：仅当天，不累计
                 "total": d["total"],
                 "tracked": d["tracked"],
@@ -344,6 +343,7 @@ def build_db(logistics, fee_records, app_token: str) -> dict:
     # 历史日报只保留最近 7 天
     history = history[:WINDOW_DAYS]
 
+    # 规则 E：reportDate = 窗口内最新一天（真实日期）
     report_date = history[0]["date"] if history else datetime.now(tz=TZ).strftime("%Y-%m-%d")
 
     return {

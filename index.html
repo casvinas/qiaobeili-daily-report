@@ -1061,14 +1061,37 @@ placeholder="日期: 2026-12-12
   function pad2(n) {
     return String(n).padStart(2, "0");
   }
+  /** MM.DD 跨年推断（规则 B）：在 {ref.year-1, ref.year, ref.year+1} 中
+   * 选离 ref 最近的年份；相对 ref 未来超过 45 天的候选重罚。
+   * 完整 YYYY-MM-DD 原样返回。例：ref=2027-01-01 → 12.31=2026-12-31。 */
   function shortToIso(short, refIso) {
-    const m = String(short || "").match(/^(\d{1,2})[.\-/](\d{1,2})$/);
-    if (!m) {
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(short || ""))) return String(short).slice(0, 10);
-      return "";
+    const s = String(short || "").trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s.slice(0, 10);
+    const m = s.match(/^(\d{1,2})[.\-/](\d{1,2})$/);
+    if (!m) return "";
+    const mm = +m[1], dd = +m[2];
+    const refStr = /^\d{4}-\d{2}-\d{2}$/.test(String(refIso || ""))
+      ? String(refIso).slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    const ry = +refStr.slice(0, 4);
+    const refDate = new Date(ry, +refStr.slice(5, 7) - 1, +refStr.slice(8, 10));
+    let best = "", bestScore = Infinity;
+    for (const y of [ry - 1, ry, ry + 1]) {
+      const cand = new Date(y, mm - 1, dd);
+      if (cand.getFullYear() !== y || cand.getMonth() !== mm - 1 || cand.getDate() !== dd) continue;
+      const delta = Math.round((cand - refDate) / 86400000);
+      const score = Math.abs(delta) + (delta > 45 ? 10000 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        best = cand.getFullYear() + "-" + pad2(cand.getMonth() + 1) + "-" + pad2(cand.getDate());
+      }
     }
-    const year = String(refIso || "2026").slice(0, 4) || "2026";
-    return year + "-" + pad2(m[1]) + "-" + pad2(m[2]);
+    return best;
+  }
+  /** 规则 A：item 上的完整日期（date_iso）优先，否则对 MM.DD 做跨年推断 */
+  function itemIso(item, refIso) {
+    if (!item) return "";
+    return shortToIso(item.date_iso || item.date || "", refIso);
   }
   function isoAddDays(iso, n) {
     const d = new Date(iso + "T00:00:00");
@@ -1091,25 +1114,27 @@ placeholder="日期: 2026-12-12
     const d = new Date();
     return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
   }
-  /** 最近 7 天（锚点=报告日或数据最新日），升序 */
-  function last7(list, dateOf, refIso) {
+  /** 近 7 天（规则 C/D）：锚点 = 列表内最大真实日期（date_iso || 跨年推断），
+   *  cut = 锚点-6 天；保留 cut ≤ date ≤ 锚点，按真实日期升序。 */
+  function last7(list, refIso) {
     if (!list || !list.length) return [];
-    let maxIso = "";
-    list.forEach((it) => {
-      const iso = shortToIso(dateOf(it), refIso);
-      if (iso && (!maxIso || iso > maxIso)) maxIso = iso;
+    const ref = /^\d{4}-\d{2}-\d{2}$/.test(String(refIso || ""))
+      ? String(refIso).slice(0, 10)
+      : new Date().toISOString().slice(0, 10);
+    const dated = [];
+    list.forEach(it => {
+      const iso = itemIso(it, ref);
+      if (iso) dated.push({ it, iso });
     });
-    if (!maxIso) {
-      maxIso = shortToIso(refIso, refIso) || isoAddDays(new Date().toISOString().slice(0, 10), 0);
-    }
+    if (!dated.length) return [];
+    let maxIso = dated[0].iso;
+    dated.forEach(x => { if (x.iso > maxIso) maxIso = x.iso; });
     const cut = isoAddDays(maxIso, -(WINDOW_DAYS - 1));
-    const out = list.filter((it) => {
-      const iso = shortToIso(dateOf(it), refIso);
-      return iso && iso >= cut && iso <= maxIso;
-    });
+    const out = dated
+      .filter(x => x.iso >= cut && x.iso <= maxIso)
+      .map(x => x.it);
     out.sort((a, b) => {
-      const ia = shortToIso(dateOf(a), refIso);
-      const ib = shortToIso(dateOf(b), refIso);
+      const ia = itemIso(a, ref), ib = itemIso(b, ref);
       return ia < ib ? -1 : ia > ib ? 1 : 0;
     });
     return out;
@@ -1118,12 +1143,12 @@ placeholder="日期: 2026-12-12
   /** 趋势序列：优先 current.days 的当日运单总数（已按 7 天窗口） */
   function trendSeries(cur, winDays) {
     const list = (winDays || cur.days || []).map((d) => {
-      const iso = shortToIso(d.date, cur.reportDate);
+      const iso = itemIso(d, cur.reportDate);
       return { date: iso, total: +d.total || 0 };
     }).filter((x) => x.date);
     list.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     if (list.length) return list;
-    return last7(db.history || [], (h) => h.date, cur.reportDate)
+    return last7(db.history || [], cur.reportDate)
       .slice()
       .reverse()
       .map((h) => ({ date: h.date, total: +h.total || 0 }));
@@ -1329,16 +1354,16 @@ placeholder="日期: 2026-12-12
     const cur = db.current;
     const ref = cur.reportDate;
     // 近 7 天窗口：物流 / 状态环 / 趋势 / 扣费 / 历史
-    const winDays = last7(cur.days || [], (d) => d.date, ref);
+    const winDays = last7(cur.days || [], ref);
     const sum = sumDays(winDays);
-    const winDeds = last7((cur.fees && cur.fees.deductions) || [], (d) => d.date, ref);
-    const winRent = last7((cur.fees && cur.fees.rentFees) || [], (d) => d.date, ref);
+    const winDeds = last7((cur.fees && cur.fees.deductions) || [], ref);
+    const winRent = last7((cur.fees && cur.fees.rentFees) || [], ref);
     const spent = spentOf({ deductions: winDeds });
     const rentSpent = spentOf({ deductions: winRent });
     const outSpent = spent; // 近7天出库
     const totalSpend = outSpent + rentSpent;
     const trackRate = sum.total ? (sum.tracked / sum.total * 100) : 0;
-    const hist = last7(db.history || [], (h) => h.date, ref).slice().reverse(); // 最新在前，最多7条
+    const hist = last7(db.history || [], ref).slice().reverse(); // 最新在前，最多7条
 
     $("titleText").textContent = (db.title || "墨西哥俏贝丽自营仓") + " · 运营日报";
     $("subtitle").textContent =
@@ -1362,7 +1387,7 @@ placeholder="日期: 2026-12-12
     /* Day rows + 轨迹预警（2 工作日内应有轨迹） */
     const today = todayIso();
     const warns = winDays.map(d => {
-      const isoD = shortToIso(d.date, ref);
+      const isoD = itemIso(d, ref);
       if (!isoD || !(d.untracked > 0)) return null;
       const dl = deadlineFor(isoD);
       if (today > dl) return { d, dl, k: "over" };
@@ -1404,7 +1429,7 @@ placeholder="日期: 2026-12-12
       if (d.untracked > 0) tags.push(`<span class="tag-none">未轨迹${d.untracked}</span>`);
       if (d.draft > 0) tags.push(`<span class="tag-draft">草稿${d.draft}</span>`);
       if (d.canceled > 0) tags.push(`<span class="tag-cancel">取消${d.canceled}</span>`);
-      const isoD = shortToIso(d.date, ref);
+      const isoD = itemIso(d, ref);
       const dl = isoD && d.untracked > 0 ? deadlineFor(isoD) : "";
       let rowCls = "";
       if (dl && today > dl) { tags.push(`<span class="tag-over">⚠超期·未轨迹${d.untracked}</span>`); rowCls = " warn-over"; }
@@ -1473,26 +1498,29 @@ placeholder="日期: 2026-12-12
     /* 费用情况：出库 / 仓租 / 当日合计（近7天，三项齐全） */
     const f = cur.fees || {};
 
-    // 按日汇总：日期 → { out, rent, total }
+    // 按日汇总（按真实日期 iso 分组/排序，跨年安全）
     const feeByDate = new Map();
-    const ensureDay = (date) => {
-      if (!date) return null;
-      if (!feeByDate.has(date)) feeByDate.set(date, { date, out: 0, rent: 0, total: 0 });
-      return feeByDate.get(date);
+    const ensureDay = (item) => {
+      const iso = itemIso(item, ref);
+      if (!iso) return null;
+      if (!feeByDate.has(iso)) {
+        feeByDate.set(iso, { date: item.date || shortDate(iso), iso, out: 0, rent: 0, total: 0 });
+      }
+      return feeByDate.get(iso);
     };
     winDeds.forEach((d) => {
-      const row = ensureDay(d.date);
+      const row = ensureDay(d);
       if (row) row.out += +d.amount || 0;
     });
     winRent.forEach((d) => {
-      const row = ensureDay(d.date);
+      const row = ensureDay(d);
       if (row) row.rent += +d.amount || 0;
     });
     // 并入近7天物流日（无费用也显示 0）
-    winDays.forEach((d) => ensureDay(d.date));
+    winDays.forEach((d) => ensureDay(d));
     const feeRows = Array.from(feeByDate.values())
       .map((r) => ({ ...r, total: r.out + r.rent }))
-      .sort((a, c) => (a.date < c.date ? -1 : a.date > c.date ? 1 : 0));
+      .sort((a, c) => (a.iso < c.iso ? -1 : a.iso > c.iso ? 1 : 0));
     // 只显示有费用的天 + 保证合计行正确；若全为0仍显示表头
     const feeRowsVisible = feeRows.filter((r) => r.out || r.rent);
 
@@ -1850,7 +1878,7 @@ placeholder="日期: 2026-12-12
     const warnLines = [];
     (cur.days || []).forEach(d => {
       if (!(d.untracked > 0)) return;
-      const isoD = shortToIso(d.date, cur.reportDate);
+      const isoD = itemIso(d, cur.reportDate);
       if (!isoD) return;
       const dl = deadlineFor(isoD);
       if (warnNow > dl) warnLines.push(`${d.date}（截止${shortDate(dl)}）超期未轨迹${d.untracked}`);
@@ -1948,9 +1976,23 @@ placeholder="日期: 2026-12-12
   // 轨迹预警（2 工作日内应有轨迹；周末顺延）
   function pad2(n){ return String(n).padStart(2,"0"); }
   function shortToIso(s, ref){
-    var m = String(s||"").match(/^(\d{1,2})[.\-/](\d{1,2})$/);
-    if(!m) return /^\d{4}-\d{2}-\d{2}$/.test(String(s||"")) ? String(s).slice(0,10) : "";
-    return String(ref||"2026").slice(0,4)+"-"+pad2(m[1])+"-"+pad2(m[2]);
+    var str = String(s||"").trim();
+    if(/^\d{4}-\d{2}-\d{2}$/.test(str)) return str.slice(0,10);
+    var m = str.match(/^(\d{1,2})[.\-/](\d{1,2})$/);
+    if(!m) return "";
+    var mm = +m[1], dd = +m[2];
+    var refStr = /^\d{4}-\d{2}-\d{2}$/.test(String(ref||"")) ? String(ref).slice(0,10) : new Date().toISOString().slice(0,10);
+    var ry = +refStr.slice(0,4);
+    var refDate = new Date(ry, +refStr.slice(5,7)-1, +refStr.slice(8,10));
+    var best = "", bestScore = Infinity;
+    [ry-1, ry, ry+1].forEach(function(y){
+      var cand = new Date(y, mm-1, dd);
+      if(cand.getFullYear()!==y || cand.getMonth()!==mm-1 || cand.getDate()!==dd) return;
+      var delta = Math.round((cand - refDate)/86400000);
+      var score = Math.abs(delta) + (delta > 45 ? 10000 : 0);
+      if(score < bestScore){ bestScore = score; best = cand.getFullYear()+"-"+pad2(cand.getMonth()+1)+"-"+pad2(cand.getDate()); }
+    });
+    return best;
   }
   function isoAddDays(iso,n){ var d=new Date(iso+"T00:00:00"); d.setDate(d.getDate()+n); return d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate()); }
   function deadlineFor(iso){
@@ -1976,7 +2018,7 @@ placeholder="日期: 2026-12-12
       if(d.untracked>0) tags += '<span class="tag-none">未轨迹'+d.untracked+'</span>';
       if(d.draft>0) tags += '<span class="tag-draft">草稿'+d.draft+'</span>';
       if(d.canceled>0) tags += '<span class="tag-cancel">取消'+d.canceled+'</span>';
-      var isoD = shortToIso(d.date, refIso);
+      var isoD = shortToIso(d.date_iso || d.date, refIso);
       var dl = (isoD && d.untracked>0) ? deadlineFor(isoD) : "";
       var wcls = "";
       if(dl && today > dl){ tags += '<span class="tag-over">⚠超期·未轨迹'+d.untracked+'</span>'; wcls = " warn-over"; }
@@ -1989,7 +2031,7 @@ placeholder="日期: 2026-12-12
   var overN = 0;
   (cur.days||[]).forEach(function(d){
     if(!(d.untracked>0)) return;
-    var isoD = shortToIso(d.date, refIso);
+    var isoD = shortToIso(d.date_iso || d.date, refIso);
     if(isoD && today > deadlineFor(isoD)) overN++;
   });
   var lb = $("logiBadge");
